@@ -16,7 +16,7 @@ import {
   init_panic_hook,
   render_tile_bundle_rgba,
 } from "@/wasm-lib/pkg/wasm_lib.js";
-import { fetchAvailableTiles, fetchTiles, fetchTilesInRange } from "./tile-fetch";
+import { fetchAvailableTiles, fetchTiles } from "./tile-fetch";
 import { mapProjection, TILE_BLOCKS } from "./projection";
 
 const MACRO_BLOCKS_PER_TILE = 16;
@@ -194,6 +194,7 @@ class TileWorker {
     const { xMin, xMax, zMin, zMax } = viewport.tileBounds;
 
     const pendingKeys: string[] = [];
+    const pendingCoords: [number, number][] = [];
     for(let z = zMin; z <= zMax; z++) {
       for(let x = xMin; x <= xMax; x++) {
         const key = getTileKey(this.saveName, x, z);
@@ -201,6 +202,7 @@ class TileWorker {
         if(this.loadedTiles.has(key) || this.inflight.has(key)) continue;
 
         pendingKeys.push(key);
+        pendingCoords.push([x, z]);
       }
     }
     if(pendingKeys.length === 0) {
@@ -217,7 +219,8 @@ class TileWorker {
     }
 
     try {
-      const bytes = await fetchTilesInRange(this.saveName, xMin, zMin, xMax, zMax);
+      // Only request the missing coordinates; re-fetching the whole viewport re-downloads and re-shades cached tiles
+      const bytes = await fetchTiles(this.saveName, pendingCoords);
       if(!bytes) return;
       if(generation !== this.cacheGeneration) return;
 
